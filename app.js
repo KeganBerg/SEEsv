@@ -82,8 +82,12 @@
   // ---------- ZIP data ----------
   let ZIPDATA = null;      // {STATE: {CITY: "std|other"}}
   let ZIP_STATE = null;    // zip -> state
-  async function loadData() {
-    if (ZIPDATA) return;
+  let loading = null;
+  function loadData() {
+    if (!loading) loading = fetchData().catch(e => { loading = null; throw e; });
+    return loading;
+  }
+  async function fetchData() {
     const res = await fetch("data/zips.json");
     if (!res.ok) throw new Error("Could not load the ZIP list (HTTP " + res.status + ")");
     const json = await res.json();
@@ -112,6 +116,8 @@
   let header = [], rows = [], results = [], fileName = "zips.csv";
   let filter = "all";
   const $ = id => document.getElementById(id);
+  const reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reveal = el => el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
   const STATUS = {
     filled: "Filled",
     street: "Street match",
@@ -144,6 +150,7 @@
     while (header.length < w) header.push("");
     rows = all.slice(1).map(r => { while (r.length < w) r.push(""); return r; });
     fileName = name || "zips.csv";
+    $("file-info").classList.remove("error");
     $("file-info").textContent = fileName + " · " + rows.length.toLocaleString() + " rows, " + header.length + " columns";
     fillSelect($("col-city"), guess(["city", "town", "municipality", "locality"]), false);
     fillSelect($("col-state"), guess(["state", "st", "province", "region"]), false);
@@ -151,9 +158,10 @@
     fillSelect($("col-street"), guess(["street", "address1", "address", "streetaddress", "addr", "addressline1"]), true, "(none)");
     $("step-columns").hidden = false;
     $("step-results").hidden = true;
-    $("step-columns").scrollIntoView({ behavior: "smooth", block: "start" });
+    reveal($("step-columns"));
+    $("col-city").focus({ preventScroll: true });
   }
-  function alertBox(msg) { $("file-info").textContent = msg; }
+  function alertBox(msg) { const el = $("file-info"); el.textContent = msg; el.classList.add("error"); }
   function readFile(f) {
     if (!f) return;
     const r = new FileReader();
@@ -195,7 +203,7 @@
     return t;
   }
 
-  function fillAll() {
+  function fillAll(moveFocus) {
     const c = cols();
     const repair = $("opt-repair").checked;
     results = rows.map(r => {
@@ -219,9 +227,10 @@
       if (cands.length === 1) return { zip: cands[0], status: "filled", note: hit.std.length ? "" : "PO Box / unique ZIP" };
       return { zip: "", status: "ambiguous", cands, note: cands.length + " ZIPs" };
     });
+    if (moveFocus) filter = "all"; // a fresh run starts on the full list
     render();
     $("step-results").hidden = false;
-    $("step-results").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (moveFocus) { reveal($("step-results")); $("results-title").focus({ preventScroll: true }); }
     if (c.street >= 0 && countAmbiguousWithStreet() > 0) censusLookup();
   }
 
@@ -289,53 +298,72 @@
 
   // ---------- Render ----------
   const PREVIEW_LIMIT = 500;
+  const NEEDS = ["ambiguous", "notfound", "badzip"];
+  const rowLabel = i => i + (fileName === "addresses.csv" ? 1 : 2); // CSV rows count the header line
+  function plural(n, one, many) { return n.toLocaleString() + " " + (n === 1 ? one : many); }
   function render() {
+    // Remember what had keyboard focus so rebuilding the table doesn't throw the user back to the top
+    const active = document.activeElement;
+    const focusKey = active && active.dataset ? active.dataset.focus : null;
+
     const c = cols();
     const counts = {};
     results.forEach(r => counts[r.status] = (counts[r.status] || 0) + 1);
     const order = ["filled", "street", "chosen", "repaired", "kept", "ambiguous", "badzip", "notfound"];
-    $("stats").innerHTML = order.filter(s => counts[s]).map(s =>
-      `<span class="stat s-${s}">${counts[s].toLocaleString()} ${STATUS[s].toLowerCase()}</span>`).join("");
+    const attention = NEEDS.reduce((n, s) => n + (counts[s] || 0), 0);
+    const ok = results.length - attention;
+    $("summary").textContent = attention
+      ? plural(ok, "row has", "rows have") + " a ZIP. " + plural(attention, "row needs", "rows need") + " your attention."
+      : "All " + plural(results.length, "row has", "rows have") + " a ZIP.";
     $("census").hidden = !counts.ambiguous;
+    $("download-note").textContent = attention
+      ? plural(attention, "row", "rows") + " will have a blank or unchecked ZIP in the file."
+      : "";
 
     $("filters").innerHTML = "";
-    const mk = (key, label) => {
+    const mk = (key, label, n) => {
       const b = document.createElement("button");
-      b.type = "button"; b.textContent = label; b.setAttribute("role", "tab");
-      b.setAttribute("aria-selected", String(filter === key));
+      b.type = "button";
+      b.dataset.focus = "filter-" + key;
+      b.setAttribute("aria-pressed", String(filter === key));
+      b.textContent = label;
+      if (n != null) { const sp = document.createElement("span"); sp.className = "count"; sp.textContent = n.toLocaleString(); b.appendChild(sp); }
       b.onclick = () => { filter = key; render(); };
       $("filters").appendChild(b);
     };
     if (counts[filter] == null && filter !== "all" && filter !== "attention") filter = "all";
-    mk("all", "All rows");
-    const attention = (counts.ambiguous || 0) + (counts.notfound || 0) + (counts.badzip || 0);
-    if (attention) mk("attention", "Needs attention (" + attention + ")");
-    order.filter(s => counts[s]).forEach(s => mk(s, STATUS[s]));
+    mk("all", "All rows", results.length);
+    if (attention) mk("attention", "Needs attention", attention);
+    order.filter(s => counts[s]).forEach(s => mk(s, STATUS[s], counts[s]));
 
     const show = [c.street, c.city, c.state].filter((v, i, a) => v >= 0 && a.indexOf(v) === i);
     const first = header.findIndex((h, i) => !show.includes(i) && i !== c.zip);
     if (first >= 0) show.unshift(first);
-    $("preview").tHead.innerHTML = "<tr><th>#</th>" + show.map(i => `<th>${esc(header[i])}</th>`).join("") +
-      "<th>ZIP</th><th>Status</th></tr>";
+    // ZIP and status come first: they are the answer, and they stay visible on narrow screens
+    $("preview").tHead.innerHTML = '<tr><th scope="col">Row</th><th scope="col">ZIP</th><th scope="col">Status</th>' +
+      show.map(i => `<th scope="col">${esc(header[i])}</th>`).join("") + "</tr>";
     const body = $("preview").tBodies[0];
     body.innerHTML = "";
     let shown = 0, matching = 0;
     results.forEach((res, i) => {
+      // Rows picked from a list stay in the "Needs attention" view so they don't vanish mid-task
       const want = filter === "all" ? true :
-        filter === "attention" ? ["ambiguous", "notfound", "badzip"].includes(res.status) : res.status === filter;
+        filter === "attention" ? NEEDS.includes(res.status) || (res.status === "chosen" && res.cands) : res.status === filter;
       if (!want) return;
       matching++;
       if (shown >= PREVIEW_LIMIT) return;
       shown++;
       const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${i + (fileName === "addresses.csv" ? 1 : 2)}</td>` + show.map(ci => `<td>${esc(rows[i][ci])}</td>`).join("");
+      const n = rowLabel(i);
+      tr.innerHTML = `<td>${n}</td>`;
       const zt = document.createElement("td"); zt.className = "zip";
       if (res.status === "ambiguous" || (res.status === "chosen" && res.cands)) {
         const sel = document.createElement("select");
         sel.add(new Option("Pick ZIP…", ""));
         res.cands.forEach(z => sel.add(new Option(z, z)));
         sel.value = res.zip;
-        sel.setAttribute("aria-label", "ZIP for row " + (i + 2));
+        sel.dataset.focus = "zip-" + i;
+        sel.setAttribute("aria-label", "ZIP for row " + n);
         sel.onchange = () => {
           res.zip = sel.value; res.status = sel.value ? "chosen" : "ambiguous";
           render();
@@ -348,9 +376,16 @@
         (res.orig ? ` <span class="opt">was ${esc(res.orig)}</span>` : "") +
         (res.note ? ` <span class="opt">${esc(res.note)}</span>` : "");
       tr.appendChild(st);
+      tr.insertAdjacentHTML("beforeend", show.map(ci => `<td>${esc(rows[i][ci])}</td>`).join(""));
       body.appendChild(tr);
     });
     $("more-rows").textContent = matching > shown ? `Showing the first ${shown.toLocaleString()} of ${matching.toLocaleString()} rows. The download includes every row.` : "";
+
+    if (focusKey) {
+      const back = document.querySelector(`[data-focus="${focusKey}"]`) ||
+        document.querySelector('#filters [aria-pressed="true"]');
+      if (back) back.focus({ preventScroll: true });
+    }
   }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]); }
 
@@ -383,12 +418,19 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 
-  $("run").addEventListener("click", async () => {
-    const btn = $("run");
-    btn.disabled = true; btn.textContent = "Loading ZIP list…";
-    try { await loadData(); fillAll(); }
-    catch (e) { $("census-status").textContent = ""; alert(e.message); }
-    finally { btn.disabled = false; btn.textContent = "Fill ZIP codes"; }
+  async function runFill(btn, msg, label) {
+    msg.textContent = ""; msg.classList.remove("error");
+    btn.setAttribute("aria-busy", "true"); btn.textContent = "Loading ZIP list…";
+    try { await loadData(); fillAll(true); }
+    catch (e) {
+      msg.textContent = e.message + ". Check your connection and try again.";
+      msg.classList.add("error");
+    }
+    finally { btn.removeAttribute("aria-busy"); btn.textContent = label; }
+  }
+  $("run").addEventListener("click", () => {
+    if ($("run").getAttribute("aria-busy")) return;
+    runFill($("run"), $("run-msg"), "Fill ZIP codes");
   });
   ["opt-repair", "col-city", "col-state", "col-zip"].forEach(id => $(id).addEventListener("change", () => {
     if (!$("step-results").hidden) fillAll();
@@ -397,13 +439,31 @@
   // ---------- Type-in mode ----------
   const entryBody = $("entry").tBodies[0];
   const FIELDS = ["street", "city", "state"];
-  function renumber() { [...entryBody.rows].forEach((tr, i) => tr.cells[0].textContent = i + 1); }
+  const LABELS = { street: "Street", city: "City", state: "State" };
+  const PLACEHOLDERS = { street: "Street", city: "City", state: "State" };
+  function renumber() {
+    [...entryBody.rows].forEach((tr, i) => {
+      tr.cells[0].textContent = i + 1;
+      FIELDS.forEach(f => tr.querySelector(`[data-f="${f}"]`).setAttribute("aria-label", LABELS[f] + ", row " + (i + 1)));
+      tr.querySelector(".rm button").setAttribute("aria-label", "Remove row " + (i + 1));
+    });
+  }
+  const X_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>';
   function addRow(vals = []) {
     const tr = document.createElement("tr");
     tr.innerHTML = "<td></td>" + FIELDS.map((f, k) =>
-      `<td class="${f === "state" ? "st" : ""}"><input data-f="${f}" aria-label="${f}" autocomplete="off" value="${esc(vals[k] || "")}"></td>`).join("") +
-      `<td class="rm"><button type="button" title="Remove row" aria-label="Remove row">✕</button></td>`;
-    tr.querySelector(".rm button").onclick = () => { tr.remove(); if (!entryBody.rows.length) addRow(); renumber(); };
+      `<td class="${f === "state" ? "st" : "sr-" + f}"><input data-f="${f}" placeholder="${PLACEHOLDERS[f]}" autocomplete="off"` +
+      `${f === "state" ? ' autocapitalize="characters" maxlength="20"' : ""} value="${esc(vals[k] || "")}"></td>`).join("") +
+      `<td class="rm"><button type="button" title="Remove row">${X_ICON}</button></td>`;
+    tr.querySelector(".rm button").onclick = () => {
+      // Keep keyboard focus in the table: move to the row that takes this one's place
+      const next = tr.nextElementSibling || tr.previousElementSibling;
+      tr.remove();
+      if (!entryBody.rows.length) addRow();
+      renumber();
+      const target = (next && next.isConnected ? next : entryBody.rows[0]).querySelector(".rm button");
+      target.focus();
+    };
     entryBody.appendChild(tr); renumber();
     return tr;
   }
@@ -413,7 +473,11 @@
   }
   for (let i = 0; i < 5; i++) addRow();
   $("add-row").onclick = () => addRow().querySelector("input").focus();
-  $("clear-rows").onclick = () => { entryBody.innerHTML = ""; for (let i = 0; i < 5; i++) addRow(); $("step-results").hidden = true; };
+  $("clear-rows").onclick = () => {
+    entryBody.innerHTML = ""; for (let i = 0; i < 5; i++) addRow();
+    $("step-results").hidden = true;
+    entryBody.querySelector("input").focus();
+  };
   // Enter moves down; typing in the last row adds a new one
   entryBody.addEventListener("keydown", e => {
     if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
@@ -441,9 +505,14 @@
     if (tr === entryBody.lastElementChild) addRow();
   });
   $("run-typed").addEventListener("click", async () => {
+    if ($("run-typed").getAttribute("aria-busy")) return;
     const data = entryRows();
-    if (!data.length) { $("typed-msg").textContent = "Enter at least one address first."; return; }
-    $("typed-msg").textContent = "";
+    const msg = $("typed-msg");
+    if (!data.length) {
+      msg.textContent = "Enter at least one address first."; msg.classList.add("error");
+      entryBody.querySelector("input").focus();
+      return;
+    }
     header = ["Street", "City", "State", "Zip"];
     rows = data.map(r => [...r, ""]);
     fileName = "addresses.csv";
@@ -451,17 +520,15 @@
     fillSelect($("col-city"), 1, false);
     fillSelect($("col-state"), 2, false);
     fillSelect($("col-zip"), 3, true, "(add a new ZIP column)");
-    const btn = $("run-typed");
-    btn.disabled = true; btn.textContent = "Loading ZIP list…";
-    try { await loadData(); fillAll(); }
-    catch (e) { $("typed-msg").textContent = e.message; }
-    finally { btn.disabled = false; btn.textContent = "Get ZIP codes"; }
+    runFill($("run-typed"), msg, "Get ZIP codes");
   });
 
   // ---------- Mode switch ----------
   function setMode(m) {
     $("mode-type").setAttribute("aria-selected", String(m === "type"));
     $("mode-csv").setAttribute("aria-selected", String(m === "csv"));
+    $("mode-type").tabIndex = m === "type" ? 0 : -1;
+    $("mode-csv").tabIndex = m === "csv" ? 0 : -1;
     $("step-type").hidden = m !== "type";
     $("step-upload").hidden = m !== "csv";
     $("step-columns").hidden = m !== "csv" || !rows.length || fileName === "addresses.csv";
@@ -470,6 +537,19 @@
   }
   $("mode-type").onclick = () => setMode("type");
   $("mode-csv").onclick = () => setMode("csv");
+  // Arrow keys move between tabs (WAI-ARIA Authoring Practices tabs pattern)
+  document.querySelector(".modes").addEventListener("keydown", e => {
+    const keys = { ArrowLeft: 1, ArrowRight: 1, Home: 1, End: 1 };
+    if (!keys[e.key]) return;
+    e.preventDefault();
+    const target = e.key === "Home" ? "type" : e.key === "End" ? "csv" :
+      document.activeElement.id === "mode-type" ? "csv" : "type";
+    setMode(target);
+    $("mode-" + target).focus();
+  });
+
+  // Fetch the ZIP list while the page is idle, so the first click doesn't wait on it
+  (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => loadData().catch(() => {}));
 
   // expose pure helpers for tests
   window.ZipFiller = { parseCSV, toCSV, normState, normCity, repairZip, lookupCity, loadData, buildOutput };
