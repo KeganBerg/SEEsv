@@ -122,3 +122,22 @@ td select { padding: 3px 6px; width: auto; }
   h1 { font-size: 1.6rem; }
   .card { padding: 16px; }
 }
+
+.modes { display: flex; gap: 6px; margin: 8px 0 0; }
+.modes button { border-radius: 999px; padding: 6px 14px; }
+.modes button[aria-selected="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.hint.top { margin: 0 0 12px; }
+.entry-wrap { max-height: 420px; }
+#entry td { padding: 4px 6px; }
+#entry td:first-child { color: var(--muted); width: 2.5em; text-align: right; }
+#entry input {
+  font: inherit; color: var(--ink); background: var(--surface);
+  width: 100%; min-width: 90px;
+  border: 1px solid transparent; border-radius: 6px; padding: 6px 8px;
+}
+#entry input:hover { border-color: var(--line); }
+#entry input:focus { border-color: var(--accent); outline: none; }
+#entry td.st input { min-width: 60px; max-width: 110px; }
+#entry td.rm button { border: 0; background: none; color: var(--muted); padding: 4px 8px; }
+.entry-actions { margin: 10px 0 16px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

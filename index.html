@@ -11,12 +11,34 @@
   <header class="top">
     <div class="wrap">
       <h1>ZIP Code Filler</h1>
-      <p class="lede">Upload a CSV with city and state columns. Missing ZIP codes get filled in, ZIPs that lost their leading zero get repaired, and you download the result. Your file never leaves your computer.</p>
+      <p class="lede">Enter street, city and state (or upload a CSV). The ZIP codes get filled in, and you download a ready-to-use CSV with leading zeros kept.</p>
     </div>
   </header>
 
   <main class="wrap">
-    <section class="card" id="step-upload">
+    <div class="modes" role="tablist" aria-label="How to add addresses">
+      <button type="button" role="tab" id="mode-type" aria-selected="true">Type addresses</button>
+      <button type="button" role="tab" id="mode-csv" aria-selected="false">Upload a CSV</button>
+    </div>
+
+    <section class="card" id="step-type">
+      <h2><span class="num">1</span> Enter the addresses</h2>
+      <p class="hint top">Type each address on its own row, or paste rows straight from Excel or Google Sheets (Street, City, State).</p>
+      <div class="table-wrap entry-wrap">
+        <table id="entry">
+          <thead><tr><th>#</th><th>Street</th><th>City</th><th>State</th><th><span class="sr">Remove</span></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="actions entry-actions">
+        <button type="button" id="add-row">+ Add row</button>
+        <button type="button" class="link" id="clear-rows">Clear all</button>
+      </div>
+      <button type="button" class="primary" id="run-typed">Get ZIP codes</button>
+      <span class="census-status" id="typed-msg" role="status"></span>
+    </section>
+
+    <section class="card" id="step-upload" hidden>
       <h2><span class="num">1</span> Upload your CSV</h2>
       <label class="drop" id="drop">
         <input type="file" id="file" accept=".csv,text/csv,text/plain">
@@ -34,17 +56,17 @@
         <label>ZIP <select id="col-zip"></select></label>
         <label>Street <span class="opt">(optional, for street lookup)</span> <select id="col-street"></select></label>
       </div>
-      <fieldset class="opts">
-        <label><input type="checkbox" id="opt-repair" checked> Repair ZIPs that lost a leading zero (1880 → 01880)</label>
-        <label><input type="checkbox" id="opt-status"> Add a “ZIP status” column to the download</label>
-        <label><input type="checkbox" id="opt-excel"> Excel-safe ZIPs (keeps leading zeros when the file is double-clicked open)</label>
-      </fieldset>
       <button type="button" class="primary" id="run">Fill ZIP codes</button>
     </section>
 
     <section class="card" id="step-results" hidden>
-      <h2><span class="num">3</span> Review and download</h2>
+      <h2><span class="num" id="results-num">2</span> Review and download</h2>
       <div class="stats" id="stats"></div>
+      <fieldset class="opts">
+        <label><input type="checkbox" id="opt-repair" checked> Repair ZIPs that lost a leading zero (1880 → 01880)</label>
+        <label><input type="checkbox" id="opt-status"> Add a “ZIP status” column to the download</label>
+        <label><input type="checkbox" id="opt-excel" checked> Excel-safe ZIPs (keeps leading zeros when the file is double-clicked open)</label>
+      </fieldset>
       <div class="actions">
         <button type="button" class="primary" id="download">Download CSV</button>
         <button type="button" id="census" title="Looks up rows with a street address using the free US Census Geocoder">Look up street-exact ZIPs for “pick one” rows</button>
@@ -66,7 +88,7 @@
         <li><b>Single-ZIP towns</b> (like Wakefield, MA → 01880) are filled exactly from a bundled nationwide ZIP list.</li>
         <li><b>Cities with several ZIPs</b> (like Boston) are marked “pick one”. When you pick a Street column, the page automatically asks the free US Census Geocoder for those rows’ exact ZIPs. That step needs an internet connection and sends only those rows’ street, city and state to the Census Bureau. Anything it can’t match gets a dropdown of the city’s ZIPs to choose from.</li>
         <li><b>Rows that already have a ZIP</b> are left alone, except that 3 or 4 digit ZIPs get their leading zeros back when repair is on.</li>
-        <li><b>Opening in Excel:</b> double-clicking a CSV makes Excel drop leading zeros. Either tick “Excel-safe ZIPs”, or open the file with Data → From Text/CSV and set the ZIP column to Text.</li>
+        <li><b>Opening in Excel:</b> double-clicking a CSV makes Excel drop leading zeros. “Excel-safe ZIPs” is on by default to prevent that. Without it, open the file with Data → From Text/CSV and set the ZIP column to Text.</li>
       </ul>
       <p class="hint" id="data-version"></p>
     </section>

@@ -328,7 +328,7 @@
       if (shown >= PREVIEW_LIMIT) return;
       shown++;
       const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${i + 2}</td>` + show.map(ci => `<td>${esc(rows[i][ci])}</td>`).join("");
+      tr.innerHTML = `<td>${i + (fileName === "addresses.csv" ? 1 : 2)}</td>` + show.map(ci => `<td>${esc(rows[i][ci])}</td>`).join("");
       const zt = document.createElement("td"); zt.className = "zip";
       if (res.status === "ambiguous" || (res.status === "chosen" && res.cands)) {
         const sel = document.createElement("select");
@@ -393,6 +393,83 @@
   ["opt-repair", "col-city", "col-state", "col-zip"].forEach(id => $(id).addEventListener("change", () => {
     if (!$("step-results").hidden) fillAll();
   }));
+
+  // ---------- Type-in mode ----------
+  const entryBody = $("entry").tBodies[0];
+  const FIELDS = ["street", "city", "state"];
+  function renumber() { [...entryBody.rows].forEach((tr, i) => tr.cells[0].textContent = i + 1); }
+  function addRow(vals = []) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td></td>" + FIELDS.map((f, k) =>
+      `<td class="${f === "state" ? "st" : ""}"><input data-f="${f}" aria-label="${f}" autocomplete="off" value="${esc(vals[k] || "")}"></td>`).join("") +
+      `<td class="rm"><button type="button" title="Remove row" aria-label="Remove row">✕</button></td>`;
+    tr.querySelector(".rm button").onclick = () => { tr.remove(); if (!entryBody.rows.length) addRow(); renumber(); };
+    entryBody.appendChild(tr); renumber();
+    return tr;
+  }
+  function entryRows() {
+    return [...entryBody.rows].map(tr => FIELDS.map(f => tr.querySelector(`[data-f="${f}"]`).value.trim()))
+      .filter(r => r.some(Boolean));
+  }
+  for (let i = 0; i < 5; i++) addRow();
+  $("add-row").onclick = () => addRow().querySelector("input").focus();
+  $("clear-rows").onclick = () => { entryBody.innerHTML = ""; for (let i = 0; i < 5; i++) addRow(); $("step-results").hidden = true; };
+  // Enter moves down; typing in the last row adds a new one
+  entryBody.addEventListener("keydown", e => {
+    if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+    e.preventDefault();
+    const tr = e.target.closest("tr"), f = e.target.dataset.f;
+    const next = tr.nextElementSibling || addRow();
+    next.querySelector(`[data-f="${f}"]`).focus();
+  });
+  entryBody.addEventListener("input", e => {
+    if (e.target.closest("tr") === entryBody.lastElementChild && e.target.value) addRow();
+  });
+  // Paste rows from a spreadsheet (tab separated) or "street, city, state" lines
+  entryBody.addEventListener("paste", e => {
+    const text = (e.clipboardData || window.clipboardData).getData("text");
+    if (!/[\t\n]/.test(text.trim())) return;
+    e.preventDefault();
+    let tr = e.target.closest("tr");
+    const startF = FIELDS.indexOf(e.target.dataset.f);
+    const lines = text.replace(/\r/g, "").split("\n").filter(l => l.trim());
+    lines.forEach((line, li) => {
+      const cells = line.includes("\t") ? line.split("\t") : parseCSV(line)[0] || [line];
+      if (li > 0) tr = tr.nextElementSibling || addRow();
+      cells.forEach((v, k) => { const inp = tr.querySelector(`[data-f="${FIELDS[startF + k]}"]`); if (inp) inp.value = v.trim(); });
+    });
+    if (tr === entryBody.lastElementChild) addRow();
+  });
+  $("run-typed").addEventListener("click", async () => {
+    const data = entryRows();
+    if (!data.length) { $("typed-msg").textContent = "Enter at least one address first."; return; }
+    $("typed-msg").textContent = "";
+    header = ["Street", "City", "State", "Zip"];
+    rows = data.map(r => [...r, ""]);
+    fileName = "addresses.csv";
+    fillSelect($("col-street"), 0, true, "(none)");
+    fillSelect($("col-city"), 1, false);
+    fillSelect($("col-state"), 2, false);
+    fillSelect($("col-zip"), 3, true, "(add a new ZIP column)");
+    const btn = $("run-typed");
+    btn.disabled = true; btn.textContent = "Loading ZIP list…";
+    try { await loadData(); fillAll(); }
+    catch (e) { $("typed-msg").textContent = e.message; }
+    finally { btn.disabled = false; btn.textContent = "Get ZIP codes"; }
+  });
+
+  // ---------- Mode switch ----------
+  function setMode(m) {
+    $("mode-type").setAttribute("aria-selected", String(m === "type"));
+    $("mode-csv").setAttribute("aria-selected", String(m === "csv"));
+    $("step-type").hidden = m !== "type";
+    $("step-upload").hidden = m !== "csv";
+    $("step-columns").hidden = m !== "csv" || !rows.length || fileName === "addresses.csv";
+    $("results-num").textContent = m === "type" ? "2" : "3";
+    $("step-results").hidden = true;
+  }
+  $("mode-type").onclick = () => setMode("type");
+  $("mode-csv").onclick = () => setMode("csv");
 
   // expose pure helpers for tests
   window.ZipFiller = { parseCSV, toCSV, normState, normCity, repairZip, lookupCity, loadData, buildOutput };
