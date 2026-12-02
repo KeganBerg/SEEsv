@@ -4,7 +4,7 @@ Tools for cleaning up address CSVs.
 
 ## ZIP Code Filler
 
-A static web page that fills in missing US ZIP codes in a CSV. Open `index.html` (or the GitHub Pages site), upload a CSV, pick which columns hold the city, state, ZIP and street, then download the result.
+A static web page that fills in US ZIP codes. On the GitHub Pages site, either type (or paste from a spreadsheet) street, city and state and click **Get ZIP codes**, or upload a CSV and pick which columns hold the city, state, ZIP and street. Then download the result as a CSV.
 
 - **Runs in the browser.** The file is never uploaded anywhere. ZIPs come from a bundled nationwide list (`data/zips.json`).
 - **Single-ZIP towns** (Wakefield, MA → 01880) are filled exactly from city + state.
