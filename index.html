@@ -4,105 +4,131 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ZIP Code Filler</title>
-  <meta name="description" content="Fill in missing US ZIP codes in a CSV from the city and state. Runs entirely in your browser.">
+  <meta name="description" content="Fill in missing US ZIP codes from street, city and state. Runs in your browser.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Public+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="masthead">
-    <div class="wrap">
-      <h1>ZIP Code Filler</h1>
-      <p class="lede">Enter street, city and state (or upload a CSV). The ZIP codes get filled in, and you download a ready-to-use CSV with leading zeros kept.</p>
-    </div>
-  </header>
-
-  <main class="wrap">
+    <h1>Fill in missing ZIP codes</h1>
+    <p class="lede">Type or paste addresses, then download a CSV with every ZIP filled and leading zeros intact.</p>
     <div class="modes" role="tablist" aria-label="How to add addresses">
       <button type="button" role="tab" id="mode-type" aria-selected="true" aria-controls="step-type">Type addresses</button>
       <button type="button" role="tab" id="mode-csv" aria-selected="false" aria-controls="step-upload" tabindex="-1">Upload a CSV</button>
     </div>
+  </header>
 
-    <section class="card" id="step-type" role="tabpanel" aria-labelledby="mode-type">
-      <h2><span class="num">1</span> Enter the addresses</h2>
-      <p class="hint lead-hint" id="entry-hint">Type each address on its own row, or paste rows straight from Excel or Google Sheets (Street, City, State).</p>
+  <main class="tool">
+    <section class="panel" id="step-type" role="tabpanel" aria-labelledby="mode-type">
+      <div class="panel-head">
+        <h2>Addresses</h2>
+        <p class="aside" id="entry-hint">One per row. Pasting from Excel or Sheets works.</p>
+      </div>
       <div class="table-wrap entry-wrap">
         <table id="entry" aria-describedby="entry-hint">
-          <thead><tr><th>#</th><th>Street</th><th>City</th><th>State</th><th><span class="sr">Remove</span></th></tr></thead>
+          <thead><tr><th><span class="sr">Row</span></th><th>Street</th><th>City</th><th>State</th><th><span class="sr">Remove</span></th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
-      <div class="actions entry-actions">
-        <button type="button" id="add-row">+ Add row</button>
-        <button type="button" class="link" id="clear-rows">Clear all</button>
-      </div>
-      <div class="actions">
-        <button type="button" class="primary" id="run-typed">Get ZIP codes</button>
-        <span class="msg" id="typed-msg" role="status"></span>
+      <div class="panel-foot">
+        <div class="foot-start">
+          <button type="button" class="quiet" id="add-row"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>Add row</button>
+          <button type="button" class="quiet" id="clear-rows">Clear</button>
+        </div>
+        <div class="foot-end">
+          <span class="msg" id="typed-msg" role="status"></span>
+          <button type="button" class="primary" id="run-typed">Get ZIP codes</button>
+        </div>
       </div>
     </section>
 
-    <section class="card" id="step-upload" role="tabpanel" aria-labelledby="mode-csv" hidden>
-      <h2><span class="num">1</span> Upload your CSV</h2>
-      <label class="drop" id="drop">
-        <input type="file" id="file" accept=".csv,text/csv,text/plain">
-        <span class="drop-main">Drop a CSV here or <u>choose a file</u></span>
-        <span class="drop-sub" id="file-info" aria-live="polite">Nothing uploaded yet</span>
-      </label>
-      <p class="hint">No file handy? <button type="button" class="link" id="load-sample">Try a sample</button></p>
+    <section class="panel" id="step-upload" role="tabpanel" aria-labelledby="mode-csv" hidden>
+      <div class="panel-head">
+        <h2>Your CSV</h2>
+        <p class="aside"><button type="button" class="link" id="load-sample">Try a sample file</button></p>
+      </div>
+      <div class="panel-body">
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept=".csv,text/csv,text/plain">
+          <span class="drop-main">Drop a CSV here, or <u>choose a file</u></span>
+          <span class="drop-sub" id="file-info" aria-live="polite">Needs city and state columns</span>
+        </label>
+      </div>
     </section>
 
-    <section class="card" id="step-columns" hidden>
-      <h2><span class="num">2</span> Match your columns</h2>
-      <div class="grid">
+    <section class="panel" id="step-columns" hidden>
+      <div class="panel-head">
+        <h2>Match columns</h2>
+        <p class="aside">We guessed. Change any that are wrong.</p>
+      </div>
+      <div class="panel-body grid">
         <label>City <select id="col-city"></select></label>
         <label>State <select id="col-state"></select></label>
         <label>ZIP <select id="col-zip"></select></label>
-        <label>Street <span class="opt">(optional, for street lookup)</span> <select id="col-street"></select></label>
+        <label><span>Street <span class="opt">(optional)</span></span> <select id="col-street"></select></label>
       </div>
-      <div class="actions">
-        <button type="button" class="primary" id="run">Fill ZIP codes</button>
-        <span class="msg" id="run-msg" role="status"></span>
-      </div>
-    </section>
-
-    <section class="card" id="step-results" hidden aria-labelledby="results-title">
-      <h2 id="results-title" tabindex="-1"><span class="num" id="results-num">2</span> Review and download</h2>
-      <p class="summary" id="summary" role="status"></p>
-      <div class="filters" role="group" aria-label="Show rows" id="filters"></div>
-      <div class="table-wrap">
-        <table id="preview">
-          <caption class="sr">ZIP code results</caption>
-          <thead></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-      <p class="hint" id="more-rows"></p>
-      <div class="actions census-row">
-        <button type="button" id="census">Look up street-exact ZIPs for “pick one” rows</button>
-        <span class="msg" id="census-status" role="status"></span>
-      </div>
-      <fieldset class="opts">
-        <legend>Download options</legend>
-        <label><input type="checkbox" id="opt-repair" checked> Repair ZIPs that lost a leading zero (1880 → 01880)</label>
-        <label><input type="checkbox" id="opt-status"> Add a “ZIP status” column</label>
-        <label><input type="checkbox" id="opt-excel" checked aria-describedby="excel-hint"> <span>Excel-safe ZIPs <span class="opt" id="excel-hint">(keeps leading zeros when the file is double-clicked open in Excel; turn off for databases and mail-merge tools)</span></span></label>
-      </fieldset>
-      <div class="actions">
-        <button type="button" class="primary" id="download">Download CSV</button>
-        <span class="msg" id="download-note"></span>
+      <div class="panel-foot">
+        <div class="foot-start"></div>
+        <div class="foot-end">
+          <span class="msg" id="run-msg" role="status"></span>
+          <button type="button" class="primary" id="run">Fill ZIP codes</button>
+        </div>
       </div>
     </section>
 
-    <section class="notes">
-      <h2>How it works</h2>
-      <ul>
-        <li><b>Single-ZIP towns</b> (like Wakefield, MA → 01880) are filled exactly from a bundled nationwide ZIP list.</li>
-        <li><b>Cities with several ZIPs</b> (like Boston) are marked “pick one”. When a row has a street address, the page automatically asks the free US Census Geocoder for those rows’ exact ZIPs. That step needs an internet connection and sends only those rows’ street, city and state to the Census Bureau. Anything it can’t match gets a dropdown of the city’s ZIPs to choose from.</li>
-        <li><b>Rows that already have a ZIP</b> are left alone, except that 3 or 4 digit ZIPs get their leading zeros back when repair is on.</li>
-        <li><b>Opening in Excel:</b> double-clicking a CSV makes Excel drop leading zeros. “Excel-safe ZIPs” is on by default to prevent that. Without it, open the file with Data → From Text/CSV and set the ZIP column to Text.</li>
-      </ul>
-      <p class="hint" id="data-version"></p>
+    <section class="panel" id="step-results" hidden aria-labelledby="results-title">
+      <div class="panel-head">
+        <h2 id="results-title" tabindex="-1">Results</h2>
+        <p class="aside summary" id="summary" role="status"></p>
+      </div>
+      <div class="panel-body">
+        <div class="filters" role="group" aria-label="Show rows" id="filters"></div>
+        <div class="table-wrap">
+          <table id="preview">
+            <caption class="sr">ZIP code results</caption>
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="msg more" id="more-rows"></p>
+        <div class="census-row">
+          <button type="button" id="census">Look up by street</button>
+          <span class="msg" id="census-status" role="status"></span>
+        </div>
+      </div>
+      <div class="panel-foot">
+        <details class="foot-start opts">
+          <summary>File options</summary>
+          <fieldset>
+            <legend class="sr">File options</legend>
+            <label><input type="checkbox" id="opt-excel" checked aria-describedby="excel-hint"> <span>Excel-safe ZIPs <span class="opt" id="excel-hint">Turn off for databases and mail merge</span></span></label>
+            <label><input type="checkbox" id="opt-repair" checked> <span>Restore lost leading zeros <span class="opt">1880 becomes 01880</span></span></label>
+            <label><input type="checkbox" id="opt-status"> <span>Add a status column</span></label>
+          </fieldset>
+        </details>
+        <div class="foot-end">
+          <span class="msg" id="download-note"></span>
+          <button type="button" class="primary" id="download">Download CSV</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="how" aria-labelledby="how-title">
+      <h2 id="how-title">How it works</h2>
+      <dl>
+        <div><dt>Towns with one ZIP</dt><dd>Filled instantly from a built-in national list.</dd></div>
+        <div><dt>Cities with several</dt><dd>Matched by street through the US Census lookup, or picked from a short list.</dd></div>
+        <div><dt>Leading zeros</dt><dd>Kept, even when the file is opened in Excel.</dd></div>
+      </dl>
     </section>
   </main>
+
+  <footer class="colophon">
+    <p>Runs in your browser. Only street lookups leave this page, and only to the US Census Bureau.</p>
+    <p id="data-version"></p>
+  </footer>
 
   <script src="app.js"></script>
 </body>

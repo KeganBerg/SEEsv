@@ -96,8 +96,7 @@
     for (const st in ZIPDATA) for (const city in ZIPDATA[st]) {
       for (const z of ZIPDATA[st][city].split(/[ |]/)) if (z) ZIP_STATE.set(z, st);
     }
-    $("data-version").textContent = "ZIP list: " + ZIP_STATE.size.toLocaleString() +
-      " ZIP codes from the zipcodes package v" + json.v + ".";
+    $("data-version").textContent = ZIP_STATE.size.toLocaleString() + " ZIP codes · zipcodes data v" + json.v;
   }
   function lookupCity(state, city) {
     const cities = ZIPDATA[state];
@@ -122,11 +121,11 @@
     filled: "Filled",
     street: "Street match",
     chosen: "Picked",
-    repaired: "Leading zero fixed",
+    repaired: "Zero restored",
     ambiguous: "Pick one",
     notfound: "Not found",
     badzip: "Check ZIP",
-    kept: "Already had ZIP",
+    kept: "Kept",
   };
 
   // ---------- Upload ----------
@@ -265,13 +264,13 @@
     if (censusRunning) return;
     const c = cols();
     const status = $("census-status");
-    if (c.street < 0) { status.textContent = "Pick a Street column in step 2 first."; return; }
+    if (c.street < 0) { status.textContent = "Choose a Street column first."; return; }
     const todo = results.map((x, i) => i).filter(i => results[i].status === "ambiguous" && String(rows[i][c.street]).trim());
-    if (!todo.length) { status.textContent = "No “pick one” rows with a street to look up."; return; }
+    if (!todo.length) { status.textContent = "No rows with a street to look up."; return; }
     censusRunning = true;
     $("census").disabled = true;
     let done = 0, found = 0, failed = 0, reached = 0, next = 0;
-    const update = () => { status.textContent = "Street lookup: " + done + " of " + todo.length + " (" + found + " matched)"; };
+    const update = () => { status.textContent = "Looking up streets: " + done + " of " + todo.length; };
     update();
     const worker = async () => {
       while (next < todo.length && failed < 5) {
@@ -291,8 +290,8 @@
     censusRunning = false;
     $("census").disabled = false;
     render();
-    if (failed >= 5 || !reached) status.textContent = "Couldn't reach the US Census Geocoder (offline or blocked). Matched " + found + " before stopping; pick the rest from the lists.";
-    else status.textContent = "Street lookup done: " + found + " of " + todo.length + " matched.";
+    if (failed >= 5 || !reached) status.textContent = "Census lookup unavailable. Pick the rest from the lists.";
+    else status.textContent = found + " of " + todo.length + " matched by street.";
   }
   $("census").addEventListener("click", censusLookup);
 
@@ -313,11 +312,11 @@
     const attention = NEEDS.reduce((n, s) => n + (counts[s] || 0), 0);
     const ok = results.length - attention;
     $("summary").textContent = attention
-      ? plural(ok, "row has", "rows have") + " a ZIP. " + plural(attention, "row needs", "rows need") + " your attention."
-      : "All " + plural(results.length, "row has", "rows have") + " a ZIP.";
+      ? ok.toLocaleString() + " of " + results.length.toLocaleString() + " filled · " + attention.toLocaleString() + " to check"
+      : "All " + results.length.toLocaleString() + " filled";
     $("census").hidden = !counts.ambiguous;
     $("download-note").textContent = attention
-      ? plural(attention, "row", "rows") + " will have a blank or unchecked ZIP in the file."
+      ? attention.toLocaleString() + " left blank or unchecked"
       : "";
 
     $("filters").innerHTML = "";
@@ -333,7 +332,7 @@
     };
     if (counts[filter] == null && filter !== "all" && filter !== "attention") filter = "all";
     mk("all", "All rows", results.length);
-    if (attention) mk("attention", "Needs attention", attention);
+    if (attention) mk("attention", "To check", attention);
     order.filter(s => counts[s]).forEach(s => mk(s, STATUS[s], counts[s]));
 
     const show = [c.street, c.city, c.state].filter((v, i, a) => v >= 0 && a.indexOf(v) === i);
@@ -423,7 +422,7 @@
     btn.setAttribute("aria-busy", "true"); btn.textContent = "Loading ZIP list…";
     try { await loadData(); fillAll(true); }
     catch (e) {
-      msg.textContent = e.message + ". Check your connection and try again.";
+      msg.textContent = "Couldn’t load the ZIP list. Check your connection and try again.";
       msg.classList.add("error");
     }
     finally { btn.removeAttribute("aria-busy"); btn.textContent = label; }
@@ -509,7 +508,7 @@
     const data = entryRows();
     const msg = $("typed-msg");
     if (!data.length) {
-      msg.textContent = "Enter at least one address first."; msg.classList.add("error");
+      msg.textContent = "Add at least one address."; msg.classList.add("error");
       entryBody.querySelector("input").focus();
       return;
     }
@@ -532,7 +531,6 @@
     $("step-type").hidden = m !== "type";
     $("step-upload").hidden = m !== "csv";
     $("step-columns").hidden = m !== "csv" || !rows.length || fileName === "addresses.csv";
-    $("results-num").textContent = m === "type" ? "2" : "3";
     $("step-results").hidden = true;
   }
   $("mode-type").onclick = () => setMode("type");
